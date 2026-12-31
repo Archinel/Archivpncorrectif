@@ -1,5 +1,0 @@
-*.so
-build/
-.gradle/
-local.properties
-*.jks
