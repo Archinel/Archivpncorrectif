@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>ARCHIVPN — Administration</title>
+<meta name="claude:search" content="Panneau d'administration web pour ARCHIVPN, un VPN Android. Permet de gérer la liste des serveurs/configs poussés aux appareils, d'activer un mode maintenance avec message, et de publier des annonces avec lien et date d'expiration. Connecté à une base Supabase, protégé par connexion email/mot de passe réservée à l'administrateur. Ressemble à un tableau de bord d'administration classique (listes, formulaires, interrupteurs on/off).">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1a1a1a; --muted: #6b7280;
+    --border: #e5e7eb; --accent: #e52521; --accent-dark: #b81e1a;
+    --green: #16a34a; --red: #dc2626; --input-bg: #ffffff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121212; --card: #1c1c1e; --text: #f2f2f2; --muted: #9ca3af;
+      --border: #2d2d2f; --accent: #ff4d47; --accent-dark: #e52521;
+      --green: #34d058; --red: #f87171; --input-bg: #26262a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121212; --card: #1c1c1e; --text: #f2f2f2; --muted: #9ca3af;
+    --border: #2d2d2f; --accent: #ff4d47; --accent-dark: #e52521;
+    --green: #34d058; --red: #f87171; --input-bg: #26262a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0 0 auto; z-index: 10;
+    height: env(safe-area-inset-top, 0px); background: var(--accent);
+  }
+  header {
+    position: sticky; top: 0; padding-top: env(safe-area-inset-top, 0px);
+    background: var(--accent); color: #fff; z-index: 5;
+  }
+  .header-inner { display: flex; align-items: center; padding: 14px 18px; gap: 10px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 800; flex: 1; letter-spacing: 0.5px; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 12px; font-weight: 700; }
+  label { font-size: 12px; color: var(--muted); font-weight: 600; display: block; margin: 10px 0 4px; }
+  input[type=text], input[type=email], input[type=password], input[type=url], input[type=datetime-local], textarea, select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--input-bg); color: var(--text); font-size: 14px; font-family: inherit;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button {
+    font-family: inherit; font-size: 14px; font-weight: 700; border: none; border-radius: 8px;
+    padding: 10px 16px; cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:active { background: var(--accent-dark); }
+  .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-danger { background: transparent; color: var(--red); border: 1px solid var(--red); }
+  .btn-sm { padding: 6px 10px; font-size: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .item {
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px;
+  }
+  .item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .item-title { font-weight: 700; font-size: 14px; }
+  .item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+  }
+  .badge-on { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
+  .badge-off { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+  .toggle { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; }
+  .toggle .slider {
+    position: absolute; inset: 0; background: var(--border); border-radius: 999px; transition: 0.15s;
+  }
+  .toggle .slider::before {
+    content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: 0.15s;
+  }
+  .toggle input:checked + .slider { background: var(--green); }
+  .toggle input:checked + .slider::before { transform: translateX(18px); }
+  .msg { font-size: 13px; margin-top: 10px; }
+  .msg.err { color: var(--red); }
+  .msg.ok { color: var(--green); }
+  .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 20px 0; }
+  .login-wrap {
+    min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px;
+  }
+  .login-card { max-width: 360px; width: 100%; }
+  .hidden { display: none !important; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; }
+  .tab {
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted); white-space: nowrap; cursor: pointer;
+  }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .section { display: none; }
+  .section.active { display: block; }
+  .spinner {
+    width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff;
+    border-radius: 50%; display: inline-block; animation: spin 0.7s linear infinite; vertical-align: -3px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="loginScreen" class="login-wrap">
+  <div class="card login-card">
+    <h2>🛡️ ARCHIVPN — Admin</h2>
+    <label>Email</label>
+    <input type="email" id="loginEmail" autocomplete="username">
+    <label>Mot de passe</label>
+    <input type="password" id="loginPassword" autocomplete="current-password">
+    <div class="row" style="margin-top:14px">
+      <button class="btn-primary" id="loginBtn" style="flex:1">Se connecter</button>
+    </div>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="header-inner">
+      <h1>🛡️ ARCHIVPN — Admin</h1>
+      <button class="btn-outline btn-sm" id="logoutBtn" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.4)">Déconnexion</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="tabs">
+      <div class="tab active" data-tab="servers">Serveurs</div>
+      <div class="tab" data-tab="state">État de l'app</div>
+      <div class="tab" data-tab="announcements">Annonces</div>
+    </div>
+
+    <!-- ===== SERVEURS ===== -->
+    <div class="section active" id="tab-servers">
+      <div class="card">
+        <h2>Ajouter / modifier un serveur</h2>
+        <input type="text" id="srvId" placeholder="Identifiant (laisser pour générer)">
+        <label>Nom affiché</label>
+        <input type="text" id="srvName" placeholder="Ex: France (Paris)">
+        <label>Config (.archivpn exportée, collée telle quelle)</label>
+        <textarea id="srvConfig" placeholder="Colle ici la config exportée depuis l'app"></textarea>
+        <label>Appareil ciblé (optionnel — laisser vide pour tous)</label>
+        <input type="text" id="srvTarget" placeholder="AppInstanceID précis, ou vide">
+        <div class="row" style="margin-top:12px">
+          <label style="margin:0">Activé</label>
+          <label class="toggle"><input type="checkbox" id="srvEnabled" checked><span class="slider"></span></label>
+          <button class="btn-primary" id="srvSaveBtn" style="margin-left:auto">Enregistrer</button>
+          <button class="btn-outline" id="srvResetBtn">Nouveau</button>
+        </div>
+        <div class="msg" id="srvMsg"></div>
+      </div>
+      <div class="card">
+        <h2>Serveurs existants</h2>
+        <div id="srvList"><div class="empty">Chargement…</div></div>
+      </div>
+    </div>
+
+    <!-- ===== ETAT APP ===== -->
+    <div class="section" id="tab-state">
+      <div class="card">
+        <h2>Mode maintenance</h2>
+        <div class="row">
+          <label style="margin:0">Maintenance active</label>
+          <label class="toggle"><input type="checkbox" id="stMaintenance"><span class="slider"></span></label>
+        </div>
+        <label>Message affiché aux utilisateurs</label>
+        <textarea id="stMessage" placeholder="Ex: Maintenance en cours, de retour sous peu."></textarea>
+        <label>Protocoles désactivés (séparés par des virgules, ex: SSH_PAYLOAD,SNI_TLS)</label>
+        <input type="text" id="stDisabled" placeholder="vide = aucun protocole désactivé">
+        <div class="row" style="margin-top:12px">
+          <button class="btn-primary" id="stSaveBtn">Enregistrer</button>
+        </div>
+        <div class="msg" id="stMsg"></div>
+      </div>
+    </div>
+
+    <!-- ===== ANNONCES ===== -->
+    <div class="section" id="tab-announcements">
+      <div class="card">
+        <h2>Nouvelle annonce</h2>
+        <label>Titre</label>
+        <input type="text" id="anTitle" placeholder="Ex: Nouveau serveur disponible !">
+        <label>Texte</label>
+        <textarea id="anBody" placeholder="Détails de l'annonce"></textarea>
+        <label>Lien (optionnel)</label>
+        <input type="url" id="anLink" placeholder="https://wa.me/...">
+        <label>Expire le (optionnel)</label>
+        <input type="datetime-local" id="anExpires">
+        <div class="row" style="margin-top:12px">
+          <label style="margin:0">Active</label>
+          <label class="toggle"><input type="checkbox" id="anEnabled" checked><span class="slider"></span></label>
+          <button class="btn-primary" id="anSaveBtn" style="margin-left:auto">Publier</button>
+        </div>
+        <div class="msg" id="anMsg"></div>
+      </div>
+      <div class="card">
+        <h2>Annonces existantes</h2>
+        <div id="anList"><div class="empty">Chargement…</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL = "https://winjycsxuyjkianiehux.supabase.co";
+const SUPABASE_KEY = "sb_publishable_6S82PYVftJZa04TkT8p6zA_WyitDa59";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const loginScreen = document.getElementById('loginScreen');
+const appEl = document.getElementById('app');
+const loginMsg = document.getElementById('loginMsg');
+
+function esc(s) {
+  return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------- Connexion ----------
+document.getElementById('loginBtn').addEventListener('click', async () => {
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  loginMsg.textContent = ''; loginMsg.className = 'msg';
+  if (!email || !password) { loginMsg.textContent = 'Email et mot de passe requis.'; loginMsg.className = 'msg err'; return; }
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false; btn.textContent = 'Se connecter';
+  if (error) { loginMsg.textContent = 'Échec : ' + error.message; loginMsg.className = 'msg err'; return; }
+  showApp();
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  await sb.auth.signOut();
+  location.reload();
+});
+
+async function showApp() {
+  loginScreen.classList.add('hidden');
+  appEl.classList.remove('hidden');
+  await Promise.all([loadServers(), loadState(), loadAnnouncements()]);
+}
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) showApp();
+})();
+
+// ---------- Onglets ----------
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+  });
+});
+
+// ---------- Serveurs ----------
+function resetServerForm() {
+  document.getElementById('srvId').value = '';
+  document.getElementById('srvName').value = '';
+  document.getElementById('srvConfig').value = '';
+  document.getElementById('srvTarget').value = '';
+  document.getElementById('srvEnabled').checked = true;
+}
+document.getElementById('srvResetBtn').addEventListener('click', resetServerForm);
+
+document.getElementById('srvSaveBtn').addEventListener('click', async () => {
+  const msgEl = document.getElementById('srvMsg');
+  const name = document.getElementById('srvName').value.trim();
+  const config = document.getElementById('srvConfig').value.trim();
+  if (!name || !config) { msgEl.textContent = 'Nom et config requis.'; msgEl.className = 'msg err'; return; }
+  const id = document.getElementById('srvId').value.trim() || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+  const row = {
+    id, name, config,
+    enabled: document.getElementById('srvEnabled').checked,
+    target_instance: document.getElementById('srvTarget').value.trim() || null
+  };
+  const { error } = await sb.from('servers').upsert(row);
+  if (error) { msgEl.textContent = 'Erreur : ' + error.message; msgEl.className = 'msg err'; return; }
+  msgEl.textContent = 'Enregistré.'; msgEl.className = 'msg ok';
+  resetServerForm();
+  loadServers();
+});
+
+async function loadServers() {
+  const listEl = document.getElementById('srvList');
+  const { data, error } = await sb.from('servers').select('*').order('name');
+  if (error) { listEl.innerHTML = '<div class="msg err">' + esc(error.message) + '</div>'; return; }
+  if (!data || !data.length) { listEl.innerHTML = '<div class="empty">Aucun serveur.</div>'; return; }
+  listEl.innerHTML = data.map(s => `
+    <div class="item">
+      <div class="item-top">
+        <div>
+          <div class="item-title">${esc(s.name)}</div>
+          <div class="item-sub">${esc(s.id)}${s.target_instance ? ' · appareil : ' + esc(s.target_instance) : ' · tous les appareils'}</div>
+        </div>
+        <span class="badge ${s.enabled ? 'badge-on' : 'badge-off'}">${s.enabled ? 'Actif' : 'Désactivé'}</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn-outline btn-sm" data-edit="${esc(s.id)}">Modifier</button>
+        <button class="btn-outline btn-sm" data-toggle="${esc(s.id)}" data-val="${s.enabled ? '0' : '1'}">${s.enabled ? 'Désactiver' : 'Activer'}</button>
+        <button class="btn-danger btn-sm" data-del="${esc(s.id)}">Supprimer</button>
+      </div>
+    </div>`).join('');
+
+  listEl.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+    const row = data.find(x => x.id === b.dataset.edit);
+    document.getElementById('srvId').value = row.id;
+    document.getElementById('srvName').value = row.name;
+    document.getElementById('srvConfig').value = row.config;
+    document.getElementById('srvTarget').value = row.target_instance || '';
+    document.getElementById('srvEnabled').checked = row.enabled;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+  listEl.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', async () => {
+    await sb.from('servers').update({ enabled: b.dataset.val === '1' }).eq('id', b.dataset.toggle);
+    loadServers();
+  }));
+  listEl.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Supprimer ce serveur ?')) return;
+    await sb.from('servers').delete().eq('id', b.dataset.del);
+    loadServers();
+  }));
+}
+
+// ---------- État de l'app ----------
+async function loadState() {
+  const { data, error } = await sb.from('app_state').select('*').eq('id', 1).maybeSingle();
+  const msgEl = document.getElementById('stMsg');
+  if (error) { msgEl.textContent = 'Erreur : ' + error.message; msgEl.className = 'msg err'; return; }
+  if (data) {
+    document.getElementById('stMaintenance').checked = !!data.maintenance;
+    document.getElementById('stMessage').value = data.message || '';
+    document.getElementById('stDisabled').value = data.disabled_protocols || '';
+  }
+}
+document.getElementById('stSaveBtn').addEventListener('click', async () => {
+  const msgEl = document.getElementById('stMsg');
+  const row = {
+    id: 1,
+    maintenance: document.getElementById('stMaintenance').checked,
+    message: document.getElementById('stMessage').value,
+    disabled_protocols: document.getElementById('stDisabled').value
+  };
+  const { error } = await sb.from('app_state').upsert(row);
+  msgEl.textContent = error ? 'Erreur : ' + error.message : 'Enregistré.';
+  msgEl.className = error ? 'msg err' : 'msg ok';
+});
+
+// ---------- Annonces ----------
+function resetAnnouncementForm() {
+  document.getElementById('anTitle').value = '';
+  document.getElementById('anBody').value = '';
+  document.getElementById('anLink').value = '';
+  document.getElementById('anExpires').value = '';
+  document.getElementById('anEnabled').checked = true;
+}
+document.getElementById('anSaveBtn').addEventListener('click', async () => {
+  const msgEl = document.getElementById('anMsg');
+  const title = document.getElementById('anTitle').value.trim();
+  if (!title) { msgEl.textContent = 'Titre requis.'; msgEl.className = 'msg err'; return; }
+  const expiresVal = document.getElementById('anExpires').value;
+  const row = {
+    title,
+    body: document.getElementById('anBody').value,
+    link: document.getElementById('anLink').value.trim() || null,
+    enabled: document.getElementById('anEnabled').checked,
+    expires_at: expiresVal ? new Date(expiresVal).toISOString() : null
+  };
+  const { error } = await sb.from('announcements').insert(row);
+  if (error) { msgEl.textContent = 'Erreur : ' + error.message; msgEl.className = 'msg err'; return; }
+  msgEl.textContent = 'Publiée.'; msgEl.className = 'msg ok';
+  resetAnnouncementForm();
+  loadAnnouncements();
+});
+
+async function loadAnnouncements() {
+  const listEl = document.getElementById('anList');
+  const { data, error } = await sb.from('announcements').select('*').order('created_at', { ascending: false });
+  if (error) { listEl.innerHTML = '<div class="msg err">' + esc(error.message) + '</div>'; return; }
+  if (!data || !data.length) { listEl.innerHTML = '<div class="empty">Aucune annonce.</div>'; return; }
+  listEl.innerHTML = data.map(a => `
+    <div class="item">
+      <div class="item-top">
+        <div>
+          <div class="item-title">${esc(a.title)}</div>
+          <div class="item-sub">${esc(a.body)}${a.expires_at ? ' · expire le ' + new Date(a.expires_at).toLocaleString('fr-FR') : ''}</div>
+        </div>
+        <span class="badge ${a.enabled ? 'badge-on' : 'badge-off'}">${a.enabled ? 'Active' : 'Inactive'}</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn-outline btn-sm" data-toggle="${a.id}" data-val="${a.enabled ? '0' : '1'}">${a.enabled ? 'Désactiver' : 'Activer'}</button>
+        <button class="btn-danger btn-sm" data-del="${a.id}">Supprimer</button>
+      </div>
+    </div>`).join('');
+
+  listEl.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', async () => {
+    await sb.from('announcements').update({ enabled: b.dataset.val === '1' }).eq('id', b.dataset.toggle);
+    loadAnnouncements();
+  }));
+  listEl.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Supprimer cette annonce ?')) return;
+    await sb.from('announcements').delete().eq('id', b.dataset.del);
+    loadAnnouncements();
+  }));
+}
+</script>
+</body>
+</html>
